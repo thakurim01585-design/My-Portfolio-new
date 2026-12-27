@@ -1,0 +1,41 @@
+name: Portfolio FTPS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: portfolio-production
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish and verify portfolio
+        shell: python
+        env:
+          PASSWORD: ${{ secrets.MILAN_FTP_PASSWORD }}
+        run: |
+          import ftplib, io, os, ssl
+          from pathlib import Path
+          data = Path('index.html').read_bytes()
+          if not data.strip():
+              raise ValueError('Empty homepage')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=30) as ftp:
+              ftp.connect('82.29.199.87', 21)
+              ftp.host = 'server1928.hstgr.io'
+              ftp.login('u351994794.mildeploy', os.environ['PASSWORD'])
+              ftp.prot_p()
+              def verify(name):
+                  buf = io.BytesIO()
+                  ftp.retrbinary('RETR ' + name, buf.write)
+                  if buf.getvalue() != data:
+                      raise ValueError('File verification failed')
+              ftp.storbinary('STOR index.html.tmp', io.BytesIO(data))
+              verify('index.html.tmp')
+              ftp.rename('index.html.tmp', 'index.html')
+              verify('index.html')
+              print('Portfolio homepage verified')
